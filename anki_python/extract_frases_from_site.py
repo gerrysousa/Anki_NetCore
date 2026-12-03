@@ -302,31 +302,64 @@ def tem_padrao_frase_bilingue_simples(texto):
 
 def separar_frases_especificas(texto_completo):
     """
-    Separa frases específicas do formato do site Mairo Vergara
+    Separa frases específicas do formato do site Mairo Vergara.
+    Suporta frases com múltiplas sentenças em inglês terminadas por '.', '!' ou '?'.
     """
-    # Remove conteúdo extra e normaliza
     texto_limpo = re.sub(r'\s+', ' ', texto_completo.strip())
-    
-    # Padrão principal: primeira frase termina com ponto, segunda começa maiúscula
-    # Busca por padrão: "Frase em inglês. Frase em português."
+
+    # Divide em sentenças individuais pelos terminadores .  !  ?
+    sentencas = re.split(r'(?<=[.!?])\s+(?=[A-ZÀ-ÿ])', texto_limpo)
+
+    if len(sentencas) >= 2:
+        def score_english(text):
+            t = ' ' + text.lower() + ' '
+            words = [' the ', ' this ', ' that ', ' have ', ' they ', ' she ', ' will ', ' would ', ' could ', ' should ']
+            return sum(1 for w in words if w in t)
+
+        def score_portuguese(text):
+            t = ' ' + text.lower() + ' '
+            words = [' de ', ' da ', ' do ', ' em ', ' na ', ' no ', ' para ', ' que ', ' isso ', ' é ', ' são ', ' ele ', ' ela ']
+            return sum(1 for w in words if w in t)
+
+        best_split = None
+        best_score = -1
+
+        for i in range(1, len(sentencas)):
+            english_part = ' '.join(sentencas[:i])
+            portuguese_part = ' '.join(sentencas[i:])
+
+            if len(english_part) < 15 or len(portuguese_part) < 15:
+                continue
+
+            eng_in_eng = score_english(english_part)
+            pt_in_pt = score_portuguese(portuguese_part)
+            eng_in_pt = score_english(portuguese_part)
+            pt_in_eng = score_portuguese(english_part)
+
+            score = eng_in_eng + pt_in_pt - eng_in_pt - pt_in_eng
+            if score > best_score and eng_in_eng > 0 and pt_in_pt > 0:
+                best_score = score
+                best_split = (english_part, portuguese_part)
+
+        if best_split:
+            frase_inglesa, frase_portuguesa = best_split
+            if frase_portuguesa[-1] not in '.!?':
+                frase_portuguesa += '.'
+            frase_inglesa = re.sub(r'\s+', ' ', frase_inglesa).strip().replace(';', ',')
+            frase_portuguesa = re.sub(r'\s+', ' ', frase_portuguesa).strip().replace(';', ',')
+            return [frase_inglesa, frase_portuguesa]
+
+    # Fallback: regex original para casos simples (1 sentença inglesa + 1 portuguesa)
     match = re.search(r'^([A-Z][^.]{15,})\.\s*([A-ZÀ-ÿ][^.]{15,})\.?', texto_limpo)
-    
     if match:
         frase_inglesa = match.group(1).strip() + '.'
         frase_portuguesa = match.group(2).strip()
         if not frase_portuguesa.endswith('.'):
             frase_portuguesa += '.'
-        
-        # Limpa espaços extras
-        frase_inglesa = re.sub(r'\s+', ' ', frase_inglesa).strip()
-        frase_portuguesa = re.sub(r'\s+', ' ', frase_portuguesa).strip()
-        
-        # Substitui ponto e vírgula por vírgula para evitar problemas no CSV
-        frase_inglesa = frase_inglesa.replace(';', ',')
-        frase_portuguesa = frase_portuguesa.replace(';', ',')
-        
+        frase_inglesa = re.sub(r'\s+', ' ', frase_inglesa).strip().replace(';', ',')
+        frase_portuguesa = re.sub(r'\s+', ' ', frase_portuguesa).strip().replace(';', ',')
         return [frase_inglesa, frase_portuguesa]
-    
+
     return None
 
 def validacao_especifica_mairo_vergara(frase_inglesa, frase_portuguesa):
